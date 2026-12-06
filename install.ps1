@@ -28,6 +28,9 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { Stop-
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
     Where-Object { $_.CommandLine -like "*$AppDir*server.ps1*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+    Where-Object { $_.CommandLine -like "*$AppDir*tray.ps1*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process AirDropReceiver -ErrorAction SilentlyContinue | Stop-Process -Force
 
 # --- network access ---
@@ -42,8 +45,11 @@ New-NetFirewallRule -DisplayName 'AirDrop Receiver' -Direction Inbound -Protocol
 # --- icon + tray app ---
 Write-Host '建立圖示與系統匣程式…'
 & (Join-Path $AppDir 'build-icon.ps1') | Out-Null
-& (Join-Path $AppDir 'build-tray.ps1') | Out-Null
-$trayExe = Join-Path $AppDir 'AirDropReceiver.exe'
+# The tray runs as tray.ps1 (Tray.cs compiled in memory by PowerShell): Windows 11 Smart App
+# Control blocks a locally built, unsigned AirDropReceiver.exe. build-tray.ps1 still builds the exe.
+$trayPs1 = Join-Path $AppDir 'tray.ps1'
+$trayArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$trayPs1`""
+$trayIcon = Join-Path $AppDir 'assets\app.ico'
 
 # --- boot-time receiver task ---
 Write-Host '註冊開機自動接收…'
@@ -71,23 +77,26 @@ Start-ScheduledTask -TaskName $TaskName
 $shell = New-Object -ComObject WScript.Shell
 foreach ($dir in [Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('Programs')) {
     $lnk = $shell.CreateShortcut((Join-Path $dir '傳到電腦.lnk'))
-    $lnk.TargetPath = $trayExe
+    $lnk.TargetPath = 'powershell.exe'
+    $lnk.Arguments = $trayArgs
+    $lnk.WindowStyle = 7   # minimized: no console flash before -WindowStyle Hidden applies
     $lnk.WorkingDirectory = $AppDir
-    $lnk.IconLocation = "$trayExe,0"
+    $lnk.IconLocation = "$trayIcon,0"
     $lnk.Description = '傳到電腦'
     $lnk.Save()
 }
 # Explorer right-click → 傳送到 → iPhone（傳到電腦）: queues the selected files for the iPhone.
 $lnk = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('SendTo')) 'iPhone（傳到電腦）.lnk'))
-$lnk.TargetPath = $trayExe
-$lnk.Arguments = '--send'
+$lnk.TargetPath = 'powershell.exe'
+$lnk.Arguments = "$trayArgs --send"
+$lnk.WindowStyle = 7
 $lnk.WorkingDirectory = $AppDir
-$lnk.IconLocation = "$trayExe,0"
+$lnk.IconLocation = "$trayIcon,0"
 $lnk.Description = '傳到 iPhone'
 $lnk.Save()
 
 # Start the tray un-elevated (via Explorer) so it runs like it will at logon.
-Start-Process explorer.exe -ArgumentList "`"$trayExe`""
+Start-Process explorer.exe -ArgumentList "`"$(Join-Path ([Environment]::GetFolderPath('Programs')) '傳到電腦.lnk')`""
 
 # --- wait for the receiver ---
 $ok = $false

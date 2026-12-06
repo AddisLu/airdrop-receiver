@@ -1,7 +1,7 @@
 // 傳到電腦 — system tray companion. Starts with Windows (Startup folder), shows a
 // notification for every received item, copies received text to the clipboard,
 // answers the iPhone's "get PC clipboard" requests, and watches that the boot-time
-// receiver service is up. "AirDropReceiver.exe --send <paths>" (Explorer's 傳送到 menu)
+// receiver service is up. "tray.ps1 --send <paths>" (Explorer's 傳送到 menu)
 // queues files for the iPhone in data\outbox.
 // Built by install.ps1 with the .NET Framework csc (C# 5).
 using System;
@@ -20,10 +20,24 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-static class Program
+public static class Program
 {
+    // Folder holding config.json, data\ and assets\. The exe build uses its own folder;
+    // tray.ps1 (which compiles this file in memory, so Smart App Control has no unsigned
+    // exe to block) sets it before calling Main.
+    public static string AppDir = AppDomain.CurrentDomain.BaseDirectory;
+
+    public static string Version
+    {
+        get
+        {
+            try { return File.ReadAllText(Path.Combine(AppDir, "VERSION")).Trim(); }
+            catch { return Application.ProductVersion; }
+        }
+    }
+
     [STAThread]
-    static void Main(string[] args)
+    public static void Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "--send")
         {
@@ -44,7 +58,7 @@ static class Program
 // and renamed when complete so the server never lists a half-copied file.
 static class Outbox
 {
-    static string Dir { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"data\outbox"); } }
+    static string Dir { get { return Path.Combine(Program.AppDir, @"data\outbox"); } }
 
     // Copies each file (folders are zipped) into the outbox; returns the names added.
     public static List<string> Add(IEnumerable<string> paths)
@@ -87,7 +101,7 @@ static class Outbox
         {
             int port = 8765;
             Dictionary<string, object> cfg = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
-                File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json")));
+                File.ReadAllText(Path.Combine(Program.AppDir, "config.json")));
             object v;
             if (cfg.TryGetValue("port", out v)) port = Convert.ToInt32(v);
             using (WebClient wc = new WebClient())
@@ -125,8 +139,8 @@ static class Outbox
 class TrayContext : ApplicationContext
 {
     const string TaskName = "AirDropReceiver";
-    static readonly string Version = Application.ProductVersion;   // from VERSION, stamped by build-tray.ps1
-    readonly string appDir = AppDomain.CurrentDomain.BaseDirectory;
+    static readonly string Version = Program.Version;
+    readonly string appDir = Program.AppDir;
     readonly string logPath;
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     readonly NotifyIcon tray;
@@ -203,7 +217,7 @@ class TrayContext : ApplicationContext
 
     public static Icon LoadIcon()
     {
-        string ico = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"assets\app.ico");
+        string ico = Path.Combine(Program.AppDir, @"assets\app.ico");
         try { return new Icon(ico, SystemInformation.SmallIconSize); }
         catch { return SystemIcons.Application; }
     }

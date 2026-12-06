@@ -181,7 +181,7 @@ iPhone 也安裝 Tailscale，然後在設定頁點 Tailscale 那一行的位址�
 | `server.ps1` | 接收伺服器（排程工作在開機時執行；`start.cmd` 可以手動在視窗中執行並看紀錄） |
 | `Receiver.cs` | 檔名處理和串流式 multipart 解析（大型影片不會整個讀進記憶體） |
 | `index.html` | 網頁：手機上是上傳頁，電腦上用 localhost 開啟則是狀態頁（加上 `?phone` 可在電腦上看手機版） |
-| `Tray.cs` → `AirDropReceiver.exe` | 系統匣程式（用 Windows 內建的 .NET csc 編譯） |
+| `Tray.cs` + `tray.ps1` | 系統匣程式：`tray.ps1` 讓 PowerShell 在記憶體裡編譯 `Tray.cs` 執行（Windows 11「智慧型應用程式控制」會擋自己編譯、沒簽章的 exe；`build-tray.ps1` 仍可編出 `AirDropReceiver.exe` 給沒開這功能的電腦） |
 | `build-icon.ps1` → `assets/` | 產生圖示（.ico 和 iPhone 主畫面用的 png） |
 | `install.ps1` / `uninstall.ps1` | 安裝與移除 |
 | `shortcut/build-shortcut.ps1` → `傳到電腦.plist` → `.shortcut` | 捷徑的產生腳本（要改捷徑請改這支）。`sign-shortcut.ps1` 會先產生 plist 再送去簽署，簽好的檔案由 `/shortcut` 提供下載 |
